@@ -52,7 +52,9 @@ Requirements: PHP 8.1+, `ext-xmlreader`, `ext-libxml`. No other dependencies.
 ## API
 
 Three final classes in the `Itools\SvgSecurityCheck` namespace. Nothing throws for a bad file:
-a hostile or broken upload is expected input and comes back as a rejected `Result`.
+a hostile or broken upload is expected input and comes back as a rejected `Result`. On a
+server without the `xmlreader` extension, `checkFile()` and `checkString()` throw a
+`RuntimeException` that names it.
 
 ```php
 SvgSecurityCheck::checkFile(string $path): Result     // streams the file; memory grows only with embedded data: images

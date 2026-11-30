@@ -84,6 +84,34 @@ class StructureTest extends SvgSecurityCheckTestCase
         $this->assertSame('file-unreadable: logo.svg', self::describe($result));
     }
 
+    /**
+     * Without the xmlreader extension every file gets the same exception, including one the
+     * prolog check would refuse. Runs in a child php -n, which loads no shared extensions; skips
+     * where xmlreader is compiled into PHP.
+     */
+    public function testMissingXmlReaderExtensionThrows(): void
+    {
+        [$loaded,] = $this->runCommand([PHP_BINARY, '-n', '-r', 'echo extension_loaded("xmlreader") ? "yes" : "no";']);
+        if ($loaded !== 'no') {
+            $this->markTestSkipped('xmlreader is compiled into this PHP, so php -n still loads it');
+        }
+        $child = <<<'PHP'
+            require $argv[1];
+            foreach (['<svg xmlns="http://www.w3.org/2000/svg"/>', '<!DOCTYPE svg [<!ENTITY a "b">]><svg/>'] as $svg) {
+                try {
+                    Itools\SvgSecurityCheck\SvgSecurityCheck::checkString($svg);
+                    echo "no exception\n";
+                } catch (RuntimeException $e) {
+                    echo $e->getMessage(), "\n";
+                }
+            }
+            PHP;
+        [$stdout, $stderr,] = $this->runCommand([PHP_BINARY, '-n', '-r', $child, '--', dirname(__DIR__, 2) . '/vendor/autoload.php']);
+        $message = "SvgSecurityCheck needs the PHP `xmlreader` extension, which isn't loaded on this server. Install it, or enable it in php.ini.\n";
+        $this->assertSame('', $stderr);
+        $this->assertSame($message . $message, $stdout);
+    }
+
     //endregion
     //region Before the Root Tag
 

@@ -5,10 +5,11 @@ namespace Itools\SvgSecurityCheck;
 
 use Closure;
 use LibXMLError;
+use RuntimeException;
 use XMLReader;
 
 // import built-ins so calls resolve at compile time instead of per-call lookups; NamespacedCallsTest keeps this list exact
-use function addcslashes, array_key_last, array_keys, array_map, array_pop, array_push, array_values, base64_decode, basename, count, explode, file_get_contents, implode, in_array, intdiv, is_file, is_readable, libxml_clear_errors, libxml_get_errors, libxml_use_internal_errors, min, number_format, preg_match, preg_match_all, rawurldecode, rawurlencode, rtrim, str_contains, str_replace, str_starts_with, strcasecmp, stripos, strlen, strpos, strrchr, strspn, strtolower, strval, substr, substr_compare, trim;
+use function addcslashes, array_key_last, array_keys, array_map, array_pop, array_push, array_values, base64_decode, basename, count, explode, extension_loaded, file_get_contents, implode, in_array, intdiv, is_file, is_readable, libxml_clear_errors, libxml_get_errors, libxml_use_internal_errors, min, number_format, preg_match, preg_match_all, rawurldecode, rawurlencode, rtrim, str_contains, str_replace, str_starts_with, strcasecmp, stripos, strlen, strpos, strrchr, strspn, strtolower, strval, substr, substr_compare, trim;
 use const LIBXML_NONET, PHP_OS_FAMILY;
 
 /**
@@ -222,12 +223,13 @@ final class SvgSecurityCheck
 
     /**
      * Checks an SVG file on disk. Streams it, so memory use does not depend on file size.
-     * A path that is not a readable file gives a result with one file-unreadable error;
-     * nothing throws.
+     * A path that is not a readable file gives a result with one file-unreadable error,
+     * not an exception.
      *
      *     $result = SvgSecurityCheck::checkFile('/tmp/php3F.tmp');
      *
      * @param string $path Path to the file, such as an upload's tmp_name
+     * @throws RuntimeException when the PHP xmlreader extension isn't loaded
      */
     public static function checkFile(string $path): Result
     {
@@ -261,6 +263,8 @@ final class SvgSecurityCheck
      * Checks SVG source held in a string. Same result as checkFile() for the same bytes.
      *
      *     $result = SvgSecurityCheck::checkString('<svg xmlns="http://www.w3.org/2000/svg"/>');
+     *
+     * @throws RuntimeException when the PHP xmlreader extension isn't loaded
      */
     public static function checkString(string $svg): Result
     {
@@ -317,6 +321,10 @@ final class SvgSecurityCheck
      */
     private function check(string $firstBytes, Closure $load, string $unreadableDetail): Result
     {
+        // before the prolog check, so every file gets this answer: a failed Result would read as "this file is unsafe"
+        if (!extension_loaded('xmlreader')) {
+            throw new RuntimeException("SvgSecurityCheck needs the PHP `xmlreader` extension, which isn't loaded on this server. Install it, or enable it in php.ini.");
+        }
         if ($this->prologAllowsParsing($firstBytes)) {
             $reader = new XMLReader();
             if ($load($reader)) {
