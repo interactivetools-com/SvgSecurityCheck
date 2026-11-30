@@ -63,7 +63,7 @@ is gone when the file is opened directly, saved and reopened, or rasterized on a
 | DTD entities expand                        | expand                          | `doctype-not-allowed`                      |
 | reference loops broken by the renderer     | hang or crash other renderers   | `reference-expansion-too-large`            |
 | `<!-->` is a comment to the XML parser     | an HTML parser closes it early  | `comment-not-allowed`                      |
-| `<![CDATA[` in `<title>` is text           | an HTML parser ends it at `>`   | `cdata-not-allowed`                        |
+| `<![CDATA[` in `<title>` is text           | older Chrome ends it at `>`     | `cdata-not-allowed`                        |
 
 Looser than Chrome, or not mirrored, where there is no attack:
 

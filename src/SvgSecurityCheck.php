@@ -516,7 +516,9 @@ final class SvgSecurityCheck
                 case XMLReader::CDATA:
                     // inside <title> and <desc> an HTML parser is back on HTML rules, where <![CDATA[ is a
                     // bogus comment that ends at the first >, so the rest would be live markup if the file
-                    // were ever served as text/html (<foreignObject>, the third such element, is banned)
+                    // were ever served as text/html (<foreignObject>, the third such element, is banned).
+                    // Older Chrome versions do this; Chrome 158 reads the CDATA as text. The rule stays for
+                    // the older versions still in use. Firefox and Safari haven't been checked.
                     if ($textDepth !== null && str_contains($reader->value, '>')) {
                         $this->fail('cdata-not-allowed', $textName);
                     }
