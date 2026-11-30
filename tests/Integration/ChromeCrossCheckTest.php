@@ -33,9 +33,9 @@ final class ChromeCrossCheckTest extends SvgSecurityCheckTestCase
     private const CORPUS   = __DIR__ . '/../../corpus';
     private const HARNESS  = __DIR__ . '/../Support/chrome-cross-check.html';
 
-    // one reject fixture per rule that closes a parser difference; each holds a file the HTML parser reads differently
+    // one reject fixture per rule that closes a parser difference; each holds a file the HTML parser reads differently.
+    // cdata-not-allowed has none: Chrome 158 and later read CDATA in <title> as text, the same as the SVG parser
     private const CANARIES = [
-        'cdata-not-allowed-1.svg',
         'comment-not-allowed-1.svg',
         'element-in-title-or-desc-1.svg',
         'element-prefix-wrong-1.svg',

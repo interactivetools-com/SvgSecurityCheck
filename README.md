@@ -43,7 +43,7 @@ composer require itools/svgsecuritycheck
 use Itools\SvgSecurityCheck\SvgSecurityCheck;
 
 // upload.php: check the file, then store the original bytes
-$result = SvgSecurityCheck::checkFile($_FILES['logo']['tmp_name']);   // nothing throws: a missing path is a rejection too
+$result = SvgSecurityCheck::checkFile($_FILES['logo']['tmp_name']);   // nothing throws for a bad file: a missing path is a rejection too
 if (!$result->ok) {
     foreach ($result->errors as $violation) {
         echo htmlspecialchars($violation->message), "<br>";           // <script> is not allowed in uploaded SVGs
