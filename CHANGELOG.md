@@ -4,13 +4,14 @@
 > CMS Builder are marked on their sections. Error codes are never renamed once released,
 > so code that switches on `$violation->code` needs no changes between versions.
 
-## [1.0.0] - 2026-10-13
+## [1.0.1] - 2026-11-30
 
-> **Bundled with CMS Builder v3.85**
+> **Bundled with CMS Builder v4.0.0**
 
-First release. SvgSecurityCheck checks an uploaded SVG file and rejects it if it could run
-script, load an outside resource, or hang a renderer. It never rewrites the file. The
-[README](README.md) says what it blocks and what it does not check.
+First release; this section covers 1.0.0 and 1.0.1. SvgSecurityCheck checks an uploaded
+SVG file and rejects it if it could run script, load an outside resource, or hang a
+renderer. It never rewrites the file. The [README](README.md) says what it blocks and what
+it does not check.
 
 ### Added
 
@@ -27,4 +28,5 @@ script, load an outside resource, or hang a renderer. It never rewrites the file
 
 ### Requirements
 
-- PHP 8.1+, `ext-xmlreader`, `ext-libxml`. No other dependencies.
+- PHP 8.1+, `ext-xmlreader`, `ext-libxml`. No other dependencies. Without `ext-xmlreader`,
+  `checkFile()` and `checkString()` throw a `RuntimeException` that names it.
