@@ -182,7 +182,7 @@ fix to show the uploader for each code is in [errors.md](errors.md).
 | `embedded-svg-not-allowed`      | `An embedded SVG image was rejected: %s`                                                | the inner file's message, `the data: URL is not valid base64`, or `SVG images nested more than 3 levels deep`                             |
 | `url-not-fragment`              | `url() in the %s attribute must reference an element in the same file (#id)`            | the attribute name                                                                                                                        |
 | `reference-expansion-too-large` | `The references in this file %s`                                                        | `form a loop (#a -> #b -> #a)`, `expand to more than 100,000 elements`, or `need more than 100,000 records to track (ids and references)` |
-| `css-not-allowed`               | `CSS containing %s is not allowed`                                                      | the token, function or at-rule as matched (`\`, `image-set(`, `@import`, `url(https://example.com/a.css`) or `more than 1,000,000 bytes`  |
+| `css-not-allowed`               | `CSS containing %s is not allowed`                                                      | the token, function or at-rule as matched (`\`, `image-set(`, `@import`, `url(https://example.com/a.css`), `more than 1,000,000 bytes`, or `a <g> element inside <style>` |
 | `animation-target-not-allowed`  | `Animating the %s attribute is not allowed`                                             | the `attributeName` value                                                                                                                 |
 
 Values taken from the file are cut at 60 characters and end with `...`. Control characters
@@ -317,9 +317,9 @@ the `url(` scan above still runs on them.
 
 ## Rules: CSS
 
-Applies to the text of every `<style>` element (including CDATA sections and text inside
-child elements) and to every `style` attribute; rules 1 and 2 also run on every other
-attribute value except `href`, `data-*` and `aria-*`. All matching is case-insensitive:
+Applies to the text of every `<style>` element (including CDATA sections) and to every
+`style` attribute; rules 1 and 2 also run on every other attribute value except `href`,
+`data-*` and `aria-*`. All matching is case-insensitive:
 
 1. **Banned tokens**, which the allowlists cannot catch: a backslash `\` (an escape could
    spell any name), and `-moz-binding` and `behavior:` (whitespace before the colon allowed),
@@ -342,6 +342,11 @@ attribute value except `href`, `data-*` and `aria-*`. All matching is case-insen
 5. More than 1,000,000 bytes of text in one `<style>` element rejects with
    `more than 1,000,000 bytes` as the detail. The text is held whole until the closing tag,
    so the limit keeps memory at 1 MB.
+6. Any element inside a `<style>` element, at any depth, rejects with the element's name as
+   written in the detail (`a <g> element inside <style>`). Browsers build the stylesheet
+   from the `<style>` element's own text and skip the text inside a child element, so a
+   child could change what this check reads and not what a browser reads:
+   `@<g>media </g>import "..."` is `@import` to a browser.
 
 So `fill: url(#p)` passes, `@font-face { src: url(data:font/woff2;base64,...) }` passes
 anywhere in the CSS, and `background: url(https://...)`, `@import`, `image-set(...)` and any

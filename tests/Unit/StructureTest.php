@@ -136,6 +136,7 @@ class StructureTest extends SvgSecurityCheckTestCase
             'doctype with public and system ids' => [$doctype],
             'doctype with [ inside a quoted id'  => ['<!DOCTYPE svg SYSTEM "odd[name].dtd">'],
             'declaration, comment, doctype'      => ["<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!-- Generator: Adobe Illustrator -->\n$doctype\n"],
+            'root tag on the last byte of 64 KB' => [str_pad('<!-- padding -->', 65535)],
         ];
     }
 
@@ -186,7 +187,39 @@ class StructureTest extends SvgSecurityCheckTestCase
             'single-quoted system id'       => ["<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" 'x><img src=x onerror=alert(1)>'>$svg", 'doctype-not-allowed', $quotedGt],
             'public id holding >'           => ['<!DOCTYPE svg PUBLIC "a>b" "x.dtd">' . $svg, 'doctype-not-allowed', $quotedGt],
             'root tag after 64 KB'          => ['<!-- ' . str_repeat('x', 70000) . ' -->' . $svg, 'malformed-xml', $noRoot],
+            'root tag one byte past 64 KB'  => [str_pad('<!-- padding -->', 65536) . $svg, 'malformed-xml', $noRoot],
             'comment never closed'          => ['<!-- never closed', 'malformed-xml', $noRoot],
+        ];
+    }
+
+    /**
+     * A DOCTYPE that starts on the last bytes of the first 64 KB is read whole, and one that
+     * starts after them is past the limit for the root tag. Neither is taken for the root tag,
+     * which would leave its internal subset unread. checkFile() and checkString() each read
+     * their own first bytes, so every case runs through both.
+     */
+    #[DataProvider('doctypeAtThePrologLimitProvider')]
+    public function testDoctypeAtThePrologLimitRejected(string $file, string $code, string $detail): void
+    {
+        $this->assertRejects($file, $code, $detail);
+        $this->assertEquals(SvgSecurityCheck::checkString($file), SvgSecurityCheck::checkFile($this->tempFile($file)));
+    }
+
+    public static function doctypeAtThePrologLimitProvider(): array
+    {
+        $svg     = '<svg xmlns="http://www.w3.org/2000/svg"/>';
+        $entity  = '<!DOCTYPE svg [<!ENTITY x "<script xmlns=\'http://www.w3.org/2000/svg\'>alert(1)</script>">]><svg xmlns="http://www.w3.org/2000/svg">&x;</svg>';
+        $attlist = '<!DOCTYPE svg [<!ATTLIST svg onload CDATA "alert(1)">]>' . $svg;   // browsers add the onload to the root tag; the parser reports no attribute
+        $padTo   = fn(int $offset) => str_pad('<!-- <svg -->', $offset);              // a comment, then spaces up to byte $offset
+        $subset  = 'it contains an internal DTD subset (entity declarations)';
+        $noRoot  = 'no root element within the first 64 KB';
+        return [
+            'entity after 64 KB of spaces'            => [$padTo(65536) . $entity, 'malformed-xml', $noRoot],
+            'default attribute after 64 KB of spaces' => [$padTo(65536) . $attlist, 'malformed-xml', $noRoot],
+            '64 KB ends with <!DOCTYP'                => [$padTo(65528) . $entity, 'doctype-not-allowed', $subset],
+            '64 KB ends with <!DOC'                   => [$padTo(65531) . $attlist, 'doctype-not-allowed', $subset],
+            '64 KB ends with <'                       => [$padTo(65535) . $entity, 'malformed-xml', $noRoot],   // the [ is past the bytes read
+            '64 KB ends with <, after a bom'          => ["\xEF\xBB\xBF" . $padTo(65535) . $attlist, 'malformed-xml', $noRoot],
         ];
     }
 

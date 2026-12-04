@@ -218,6 +218,10 @@ final class SvgSecurityCheck
     public static int $maxReferenceEntries = 100000;   // ids and (id, target) pairs the expansion check may hold; the same target inside the same id is one entry
     public static int $maxDetailLength     = 60;       // characters of a value quoted in an error message before "..."
 
+    // bytes read past $prologLimit, so a <!DOCTYPE that starts on the limit's last byte is read whole: its
+    // other 8 bytes, and 3 more for a BOM, which is dropped before the count starts
+    private const PROLOG_READ_AHEAD = 11;
+
     //endregion
     //region Public API
 
@@ -233,7 +237,7 @@ final class SvgSecurityCheck
      */
     public static function checkFile(string $path): Result
     {
-        $firstBytes = is_file($path) && is_readable($path) ? file_get_contents($path, false, null, 0, self::$prologLimit) : false;
+        $firstBytes = is_file($path) && is_readable($path) ? file_get_contents($path, false, null, 0, self::$prologLimit + self::PROLOG_READ_AHEAD) : false;
         if ($firstBytes === false) {
             return new Result([new Violation('file-unreadable', self::escapeAsOneLine(basename($path)))]);
         }
@@ -309,11 +313,11 @@ final class SvgSecurityCheck
 
     private static function checkEmbedded(string $svg, int $embedDepth): Result
     {
-        return (new self($embedDepth))->check(substr($svg, 0, self::$prologLimit),fn(XMLReader $reader) => $reader->XML($svg, null, LIBXML_NONET), '');
+        return (new self($embedDepth))->check(substr($svg, 0, self::$prologLimit + self::PROLOG_READ_AHEAD),fn(XMLReader $reader) => $reader->XML($svg, null, LIBXML_NONET), '');
     }
 
     /**
-     * Runs the byte-level prolog check on the first $prologLimit bytes, then streams the document. $load
+     * Runs the byte-level prolog check on $firstBytes ($prologLimit bytes and the read-ahead), then streams the document. $load
      * points the reader at the source and runs only when the prolog gave no reason to stop,
      * so the parser never sees bytes the prolog rejected. When it returns false (a file
      * deleted or locked since checkFile() found it readable; a string never fails to load)
@@ -382,10 +386,10 @@ final class SvgSecurityCheck
             return false;
         }
 
-        // walk the prolog: comments, PIs, and the DOCTYPE, until the root tag
-        $length = strlen($firstBytes);
-        while ($pos < $length) {
-            $pos += strspn($firstBytes, " \t\r\n", $pos);
+        // walk the prolog: comments, PIs, and the DOCTYPE, until the root tag. A token must start inside
+        // $prologLimit, where the read-ahead shows all of it: a <!DOCTYPE cut short would read as the root tag.
+        $limit = min(strlen($firstBytes), self::$prologLimit);
+        while ($pos < $limit) {
             if (substr_compare($firstBytes, '<!--', $pos, 4) === 0) {
                 $end = strpos($firstBytes, '-->', $pos + 4);
                 if ($end === false) {
@@ -407,6 +411,7 @@ final class SvgSecurityCheck
             } else {
                 return true;   // the root start tag, or something the parser will report
             }
+            $pos += strspn($firstBytes, " \t\r\n", $pos);
         }
         $this->fail('malformed-xml', 'no root element within the first ' . intdiv(self::$prologLimit, 1024) . ' KB');
         return false;
@@ -485,6 +490,11 @@ final class SvgSecurityCheck
                         // empty: the text after it would be CSS this check never saw, if the file were served as text/html
                         $this->fail('element-in-title-or-desc', self::excerpt($reader->name));
                     }
+                    if ($styleDepth !== null) {
+                        // browsers build the stylesheet from the <style>'s own text and skip text inside a child element,
+                        // so a child could hold text that changes what this check reads: @<g>media </g>import "..."
+                        $this->fail('css-not-allowed', 'a <' . self::excerpt($reader->name) . '> element inside <style>');
+                    }
                     $this->checkElement($reader);
                     $this->noteReferences($reader);
                     if ($styleDepth === null && $reader->localName === 'style' && $reader->namespaceURI === self::SVG_NS && !$reader->isEmptyElement) {
@@ -534,7 +544,7 @@ final class SvgSecurityCheck
                         $styleDepth = null;   // the rest of this <style> is not collected
                         $css        = '';
                     } else {
-                        $css .= $reader->value;   // browsers use the element's whole text content, child elements included
+                        $css .= $reader->value;
                     }
                     break;
                 case XMLReader::PI:

@@ -9,7 +9,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * CSS in <style> elements and style= attributes: the banned tokens, url(), the
- * embedded-font carve-out, comments, CDATA, and text from child elements.
+ * embedded-font carve-out, comments, CDATA, and elements inside <style>.
  *
  * Code: css-not-allowed. The same rule runs on both places, so the token
  * providers feed one test for the element and one for the attribute.
@@ -226,10 +226,28 @@ class CssTest extends SvgSecurityCheckTestCase
         $this->assertRejects($this->svg('<style><![CDATA[ @import url("x.css"); ]]></style>'), 'css-not-allowed', '@import');
     }
 
-    /** Browsers use the element's whole text content, child elements included. */
-    public function testChildElementTextIsScanned(): void
+    /**
+     * Browsers build the stylesheet from the <style> element's own text and skip the text
+     * inside a child element. A child's text could then change what the check reads and
+     * not what the browser reads, so any element inside <style> rejects.
+     */
+    #[DataProvider('elementInsideStyleProvider')]
+    public function testElementInsideStyleRejected(string $style, string $element): void
     {
-        $this->assertRejects($this->svg('<style>.a{fill:red}<title>@import "x.css";</title></style>'), 'css-not-allowed', '@import');
+        $this->assertRejects($this->svg($style), 'css-not-allowed', "a <$element> element inside <style>");
+    }
+
+    public static function elementInsideStyleProvider(): array
+    {
+        return [
+            'at-rule name split'      => ['<style>@<g>media </g>import "https://example.com/a.css";</style>', 'g'],             // a browser reads @import "https://..."
+            'url made a fragment'     => ['<style>.a{fill:url(<g>#</g>https://example.com/a.svg#p)}</style>', 'g'],             // a browser reads url(https://...)
+            'rule commented out'      => ['<style><g>/*</g>.a{filter:url(https://example.com/f.svg#f)}<g>*/</g></style>', 'g'],   // a browser reads the rule
+            'empty child'             => ['<style>.a{fill:red}<title/></style>', 'title'],
+            'style inside style'      => ['<style><style>.a{fill:red}</style></style>', 'style'],
+            'grandchild'              => ['<style><g><rect/></g></style>', 'rect'],
+            'inert namespace'         => ['<style><i:pgf xmlns:i="http://ns.adobe.com/AdobeIllustrator/10.0/"/></style>', 'i:pgf'],
+        ];
     }
 
     public function testEachStyleElementIsCheckedOnItsOwn(): void
@@ -252,13 +270,13 @@ class CssTest extends SvgSecurityCheckTestCase
         $this->assertAccepts($this->svg("<style>$markup</style>"));
     }
 
-    /** The text of one <style> is held until its closing tag, so its size is capped: one node, or the nodes a child element splits it into. */
+    /** The text of one <style> is held until its closing tag, so its size is capped: one node, or the nodes a comment splits it into. */
     public function testStyleTextLongerThanTheLimitIsRejected(): void
     {
         $text = fn(int $bytes) => str_repeat('x', $bytes);
         $this->assertAccepts($this->svg('<style>' . $text(1000000) . '</style>'));
         $this->assertRejects($this->svg('<style>' . $text(1000001) . '</style>'), 'css-not-allowed', 'more than 1,000,000 bytes');
-        $this->assertRejects($this->svg('<style>' . $text(600000) . '<title/>' . $text(400001) . '</style>'), 'css-not-allowed', 'more than 1,000,000 bytes');
+        $this->assertRejects($this->svg('<style>' . $text(600000) . '<!-- -->' . $text(400001) . '</style>'), 'css-not-allowed', 'more than 1,000,000 bytes');
         $result = SvgSecurityCheck::checkString($this->svg('<style>' . $text(1000001) . '</style><style>@import "x";</style>'));
         $this->assertSame(['more than 1,000,000 bytes', '@import'], array_column($result->errors, 'detail'));   // the next <style> is still checked
     }

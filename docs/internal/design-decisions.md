@@ -18,6 +18,7 @@ Contents:
 - [DOCTYPE: Only the Internal Subset Rejects](#doctype-only-the-internal-subset-rejects)
 - [External Links in `<a>` Reject](#external-links-in-a-reject)
 - [CSS by Regex, Not a Tokenizer](#css-by-regex-not-a-tokenizer)
+- [Elements Inside `<style>` Reject](#elements-inside-style-reject)
 - [No Regex Limit CI Step](#no-regex-limit-ci-step)
 - [`url()` Is Checked in Every Attribute](#url-is-checked-in-every-attribute)
 - [Embedded SVG Images Get the Full Check](#embedded-svg-images-get-the-full-check)
@@ -175,6 +176,18 @@ browser reads as CSS. The corpus has no backslash in any of them.
   its own file, and an upload cannot load one, since `@import` and `<?xml-stylesheet?>` are
   refused. In a `<style>` element or a `style` attribute it is ignored. No current browser
   decodes UTF-7, the trick it was banned for.
+
+## Elements Inside `<style>` Reject
+
+Chrome and Firefox build the stylesheet from the `<style>` element's own text and skip the
+text inside a child element (Chrome 158 and Firefox 160, tested 2026-12-03). 1.0.1 checked
+the child text too, joined with the rest, so a child could change what the check read and
+not what the browser read: `@<g>media </g>import "https://..."` was `@media` to the check
+and `@import` to the browser. Now any element inside `<style>` rejects.
+
+Rejected: checking only the element's own text. It matches both browsers today, but the
+rule would then depend on every engine reading `<style>` that way. No design tool writes an
+element inside `<style>` and no corpus file has one, so rejecting costs no real file.
 
 ## No Regex Limit CI Step
 
